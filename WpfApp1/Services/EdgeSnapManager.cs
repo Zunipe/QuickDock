@@ -8,24 +8,34 @@ public class EdgeSnapManager
 {
     private const int SnapMargin = 20;
     private const int CollapsedThickness = 6;
+    private const double ItemColumnWidth = 100;
+    private const double WindowChromeWidth = 110;
+    private const int MinimumItemColumns = 2;
 
     public void ApplySnap(Window window, AppSettings settings, bool collapse = false)
     {
         var workArea = GetWorkAreaForWindow(window);
         var dpiScale = GetDpiScale(window);
+        var workAreaDip = ToDipRect(workArea, dpiScale);
+        var useEdgeSnap = settings.EnableEdgeSnap && settings.SnapEdge != SnapEdge.None;
+        var expandedWidth = useEdgeSnap
+            ? GetSnappedExpandedWidth(settings.ExpandedWidth, workAreaDip.Width)
+            : Math.Min(settings.ExpandedWidth, workAreaDip.Width);
+        var expandedHeight = Math.Min(settings.ExpandedHeight, workAreaDip.Height);
         var dockTop = GetDockTop(window, settings, workArea, dpiScale);
-        var dockHeight = settings.ExpandedHeight;
 
         if (!settings.EnableEdgeSnap || settings.SnapEdge == SnapEdge.None)
         {
-            if (settings.WindowLeft is double savedLeft && settings.WindowTop is double savedTop)
-            {
-                window.Left = savedLeft;
-                window.Top = savedTop;
-            }
+            var requestedLeft = settings.WindowLeft ?? window.Left;
+            var requestedTop = settings.WindowTop ?? window.Top;
+            var clamped = EdgeGeometry.ClampToWorkArea(
+                new Rect(requestedLeft, requestedTop, expandedWidth, expandedHeight),
+                workAreaDip);
 
-            window.Width = collapse ? CollapsedThickness : settings.ExpandedWidth;
-            window.Height = dockHeight;
+            window.Left = clamped.Left;
+            window.Top = clamped.Top;
+            window.Width = clamped.Width;
+            window.Height = clamped.Height;
             return;
         }
 
@@ -34,22 +44,22 @@ public class EdgeSnapManager
         switch (settings.SnapEdge)
         {
             case SnapEdge.Left:
-                left = workArea.Left / dpiScale;
+                left = workAreaDip.Left;
                 top = dockTop;
-                width = collapse ? CollapsedThickness : settings.ExpandedWidth;
-                height = dockHeight;
+                width = collapse ? CollapsedThickness : expandedWidth;
+                height = expandedHeight;
                 break;
             case SnapEdge.Right:
-                width = collapse ? CollapsedThickness : settings.ExpandedWidth;
-                height = dockHeight;
-                left = (workArea.Right / dpiScale) - width;
+                width = collapse ? CollapsedThickness : expandedWidth;
+                height = expandedHeight;
+                left = workAreaDip.Right - width;
                 top = dockTop;
                 break;
             default:
                 left = window.Left;
                 top = window.Top;
-                width = settings.ExpandedWidth;
-                height = dockHeight;
+                width = expandedWidth;
+                height = expandedHeight;
                 break;
         }
 
@@ -59,38 +69,33 @@ public class EdgeSnapManager
         window.Height = height;
     }
 
+    private static double GetSnappedExpandedWidth(double preferredWidth, double availableWidth)
+    {
+        var usableWidth = Math.Min(preferredWidth, availableWidth);
+        var availableColumns = (int)Math.Floor(
+            Math.Max(0, usableWidth - WindowChromeWidth) / ItemColumnWidth);
+        var columns = Math.Max(MinimumItemColumns, availableColumns);
+
+        return Math.Min(
+            WindowChromeWidth + columns * ItemColumnWidth,
+            availableWidth);
+    }
+
     public SnapEdge DetectSnapEdge(Window window)
     {
         var workArea = GetWorkAreaForWindow(window);
         var dpiScale = GetDpiScale(window);
         var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
 
-        var windowLeft = window.Left * dpiScale;
-        var windowRight = windowLeft + width * dpiScale;
-
-        // 左缘进入吸附区：靠近或超出屏幕左边界
-        var nearLeft = windowLeft <= workArea.Left + SnapMargin;
-        // 右缘进入吸附区：靠近或超出屏幕右边界
-        var nearRight = windowRight >= workArea.Right - SnapMargin;
-
-        if (!nearLeft && !nearRight)
-        {
-            return SnapEdge.None;
-        }
-
-        if (nearLeft && !nearRight)
-        {
-            return SnapEdge.Left;
-        }
-
-        if (nearRight && !nearLeft)
-        {
-            return SnapEdge.Right;
-        }
-
-        var leftScore = workArea.Left + SnapMargin - windowLeft;
-        var rightScore = windowRight - (workArea.Right - SnapMargin);
-        return leftScore >= rightScore ? SnapEdge.Left : SnapEdge.Right;
+        return EdgeGeometry.DetectSnapEdge(
+            new Rect(
+                window.Left * dpiScale,
+                window.Top * dpiScale,
+                width * dpiScale,
+                height * dpiScale),
+            ToRect(workArea),
+            SnapMargin * dpiScale);
     }
 
     public bool IsMouseNearDockEdge(Window window, AppSettings settings, NativePoint mousePos)
@@ -104,40 +109,39 @@ public class EdgeSnapManager
         var dpiScale = GetDpiScale(window);
         var threshold = settings.ProximityThreshold;
         var dockTop = (int)(GetDockTop(window, settings, workArea, dpiScale) * dpiScale);
-        var dockBottom = dockTop + (int)(settings.ExpandedHeight * dpiScale);
+        var dockHeight = (int)(Math.Min(settings.ExpandedHeight, workArea.Height / dpiScale) * dpiScale);
 
-        return settings.SnapEdge switch
-        {
-            SnapEdge.Left => mousePos.X <= workArea.Left + threshold
-                && mousePos.Y >= dockTop && mousePos.Y <= dockBottom,
-            SnapEdge.Right => mousePos.X >= workArea.Right - threshold
-                && mousePos.Y >= dockTop && mousePos.Y <= dockBottom,
-            _ => false
-        };
+        return EdgeGeometry.IsMouseNearDockEdge(
+            mousePos,
+            settings.SnapEdge,
+            ToRect(workArea),
+            dockTop,
+            dockHeight,
+            threshold);
     }
 
     private static double GetDockTop(Window window, AppSettings settings, WorkAreaRect workArea, double dpiScale)
     {
         var height = settings.ExpandedHeight;
         var minTop = workArea.Top / dpiScale;
-        var maxTop = (workArea.Bottom / dpiScale) - height;
+        var maxBottom = workArea.Bottom / dpiScale;
+        var effectiveHeight = Math.Min(height, maxBottom - minTop);
+        var preferredTop = settings.WindowTop ?? window.Top;
+        return EdgeGeometry.ClampTop(preferredTop, effectiveHeight, minTop, maxBottom);
+    }
 
-        if (maxTop < minTop)
-        {
-            return minTop;
-        }
+    private static Rect ToRect(WorkAreaRect workArea)
+    {
+        return new Rect(workArea.Left, workArea.Top, workArea.Width, workArea.Height);
+    }
 
-        if (settings.WindowTop is double savedTop)
-        {
-            return Math.Clamp(savedTop, minTop, maxTop);
-        }
-
-        if (window.Top >= minTop && window.Top <= maxTop)
-        {
-            return window.Top;
-        }
-
-        return minTop;
+    private static Rect ToDipRect(WorkAreaRect workArea, double dpiScale)
+    {
+        return new Rect(
+            workArea.Left / dpiScale,
+            workArea.Top / dpiScale,
+            workArea.Width / dpiScale,
+            workArea.Height / dpiScale);
     }
 
     private static WorkAreaRect GetWorkAreaForWindow(Window window)

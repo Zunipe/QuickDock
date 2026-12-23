@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WpfApp1.Services;
 using WpfApp1.ViewModels;
 
@@ -8,12 +10,80 @@ namespace WpfApp1.Views;
 
 public partial class ShortcutCategoryView : CategoryContentViewBase
 {
+    private readonly Dictionary<string, double> _scrollOffsets = [];
+    private MainViewModel? _viewModel;
+    private string? _categoryId;
+    private bool _restoring;
     private LaunchItemViewModel? _pendingItemDrag;
     private System.Windows.Point _itemDragStart;
 
     public ShortcutCategoryView()
     {
         InitializeComponent();
+        Loaded += (_, _) => AttachViewModel();
+        Unloaded += (_, _) => DetachViewModel();
+        DataContextChanged += (_, _) => AttachViewModel();
+        ItemsScrollViewer.ScrollChanged += OnScrollChanged;
+    }
+
+    private void AttachViewModel()
+    {
+        var viewModel = ViewModel;
+        if (ReferenceEquals(viewModel, _viewModel))
+        {
+            return;
+        }
+
+        DetachViewModel();
+        _viewModel = viewModel;
+
+        if (_viewModel != null)
+        {
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _categoryId = _viewModel.SelectedCategory?.Id;
+        }
+    }
+
+    private void DetachViewModel()
+    {
+        if (_viewModel != null)
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel = null;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.FilteredItems))
+        {
+            return;
+        }
+
+        _restoring = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RestoreScrollOffset));
+    }
+
+    private void OnScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (_restoring || _categoryId == null)
+        {
+            return;
+        }
+
+        _scrollOffsets[_categoryId] = ItemsScrollViewer.VerticalOffset;
+    }
+
+    private void RestoreScrollOffset()
+    {
+        var categoryId = _viewModel?.SelectedCategory?.Id;
+        if (categoryId != null && _scrollOffsets.TryGetValue(categoryId, out var offset))
+        {
+            ItemsScrollViewer.ScrollToVerticalOffset(offset);
+        }
+
+        _categoryId = categoryId;
+        _restoring = false;
     }
 
     private void ItemsArea_DragOver(object sender, DragEventArgs e)
@@ -201,6 +271,14 @@ public partial class ShortcutCategoryView : CategoryContentViewBase
         if (ViewModel != null && GetContextMenuTarget(sender) is LaunchItemViewModel item)
         {
             ViewModel.EditLaunchItem(item);
+        }
+    }
+
+    private void OpenContainingFolderMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextMenuTarget(sender) is LaunchItemViewModel item)
+        {
+            LaunchService.OpenContainingFolder(item.Model);
         }
     }
 

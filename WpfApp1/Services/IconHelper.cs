@@ -1,6 +1,7 @@
-using System.Drawing.Drawing2D;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -22,6 +23,9 @@ public static class IconHelper
     private const int ShilExtraLarge = 2;
     private const int ShilLarge = 0;
     private const int HighResExtractSize = 256;
+    private const int MaxIconCacheEntries = 256;
+    private const int TrimIconCacheTarget = 192;
+    private const int MaxConcurrentIconLoads = 4;
 
     private static readonly Guid ImageListGuid = new("46EB5926-582E-4017-9FEF-E26379B7160C");
 
@@ -116,19 +120,104 @@ public static class IconHelper
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    public static ImageSource GetIcon(LaunchItem item, int size = 96)
+    private static readonly ConcurrentDictionary<string, IconCacheEntry> IconCache = new();
+    private static readonly SemaphoreSlim IconLoadGate = new(MaxConcurrentIconLoads);
+    private static readonly Lazy<ImageSource> PlaceholderIcon = new(
+        () => CreateDefaultIcon(64),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private sealed class IconCacheEntry(ImageSource source)
     {
-        var renderSize = Math.Max(size, 96);
+        private long _lastAccessUtcTicks = DateTime.UtcNow.Ticks;
 
-        if (!string.IsNullOrEmpty(item.CustomIconPath) && File.Exists(item.CustomIconPath))
+        public ImageSource Source { get; } = source;
+
+        public long LastAccessUtcTicks => Volatile.Read(ref _lastAccessUtcTicks);
+
+        public void Touch()
         {
-            return LoadImage(item.CustomIconPath, renderSize);
+            Volatile.Write(ref _lastAccessUtcTicks, DateTime.UtcNow.Ticks);
         }
-
-        return GetSystemIcon(item.Path, item.ItemType, renderSize);
     }
 
-    public static ImageSource GetSystemIcon(string path, LaunchItemType type, int size = 96)
+    public static ImageSource GetIcon(LaunchItem item, int size = 256)
+    {
+        var preferredSize = Math.Max(size, HighResExtractSize);
+        var customIcon = ResolveCustomIcon(item.CustomIconPath);
+        var cacheKey = CreateCacheKey(item, preferredSize, customIcon);
+
+        if (TryGetCachedIcon(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        ImageSource image;
+        try
+        {
+            image = customIcon != null
+                ? LoadImage(customIcon, preferredSize)
+                : GetSystemIcon(item.Path, item.ItemType, preferredSize);
+        }
+        catch
+        {
+            image = GetDefaultIcon(preferredSize);
+        }
+
+        var newEntry = new IconCacheEntry(image);
+        var storedEntry = IconCache.AddOrUpdate(
+            cacheKey,
+            newEntry,
+            (_, existing) =>
+            {
+                existing.Touch();
+                return existing;
+            });
+        TrimIconCache();
+        return storedEntry.Source;
+    }
+
+    public static ImageSource GetPlaceholderIcon()
+    {
+        return PlaceholderIcon.Value;
+    }
+
+    public static async Task<ImageSource> GetIconAsync(
+        LaunchItem item,
+        int size = 256,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var preferredSize = Math.Max(size, HighResExtractSize);
+        var customIcon = ResolveCustomIcon(item.CustomIconPath);
+        var cacheKey = CreateCacheKey(item, preferredSize, customIcon);
+
+        if (TryGetCachedIcon(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        return await Task.Run(async () =>
+        {
+            await IconLoadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TryGetCachedIcon(cacheKey, out cached))
+                {
+                    return cached;
+                }
+
+                return GetIcon(item, size);
+            }
+            finally
+            {
+                IconLoadGate.Release();
+            }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public static ImageSource GetSystemIcon(string path, LaunchItemType type, int size = 256)
     {
         try
         {
@@ -154,7 +243,7 @@ public static class IconHelper
     {
         if (Directory.Exists(path))
         {
-            var icon = TryGetShellFileIcon(path, isDirectory: true, size);
+            var icon = TryGetShellFileIcon(path, isDirectory: true);
             if (icon != null)
             {
                 return icon;
@@ -162,13 +251,22 @@ public static class IconHelper
         }
 
         var fallbackPath = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        var fallbackIcon = TryGetShellFileIcon(fallbackPath, isDirectory: true, size);
+        var fallbackIcon = TryGetShellFileIcon(fallbackPath, isDirectory: true);
         return fallbackIcon ?? GetDefaultIcon(size);
     }
 
     private static ImageSource GetShellIcon(string path, bool isDirectory, int size)
     {
-        var icon = TryGetShellFileIcon(path, isDirectory, size);
+        if (!isDirectory && ShouldPreferEmbeddedIcon(path))
+        {
+            var extractedIcon = TryExtractHighResIcon(path, size);
+            if (extractedIcon != null)
+            {
+                return extractedIcon;
+            }
+        }
+
+        var icon = TryGetShellFileIcon(path, isDirectory);
         if (icon != null)
         {
             return icon;
@@ -186,14 +284,21 @@ public static class IconHelper
         return isDirectory ? GetFolderIcon(path, size) : GetDefaultIcon(size);
     }
 
-    private static ImageSource? TryGetShellFileIcon(string path, bool isDirectory, int size)
+    private static bool ShouldPreferEmbeddedIcon(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".ico", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ImageSource? TryGetShellFileIcon(string path, bool isDirectory)
     {
         var iconIndex = TryGetSystemIconIndex(path, isDirectory);
         if (iconIndex.HasValue)
         {
             foreach (var listId in new[] { ShilJumbo, ShilExtraLarge, ShilLarge })
             {
-                var imageListIcon = TryGetIconFromImageList(iconIndex.Value, listId, size);
+                var imageListIcon = TryGetIconFromImageList(iconIndex.Value, listId);
                 if (imageListIcon != null)
                 {
                     return imageListIcon;
@@ -201,7 +306,7 @@ public static class IconHelper
             }
         }
 
-        return TryGetLegacyShellIcon(path, isDirectory, size);
+        return TryGetLegacyShellIcon(path, isDirectory);
     }
 
     private static int? TryGetSystemIconIndex(string path, bool isDirectory)
@@ -231,7 +336,7 @@ public static class IconHelper
             : null;
     }
 
-    private static ImageSource? TryGetIconFromImageList(int iconIndex, int imageListId, int size)
+    private static ImageSource? TryGetIconFromImageList(int iconIndex, int imageListId)
     {
         var guid = ImageListGuid;
         if (SHGetImageList(imageListId, ref guid, out var imageList) != 0)
@@ -246,8 +351,7 @@ public static class IconHelper
 
         try
         {
-            using var icon = (System.Drawing.Icon)System.Drawing.Icon.FromHandle(hIcon).Clone();
-            return ToImageSource(icon, size);
+            return ToImageSource(hIcon);
         }
         finally
         {
@@ -255,7 +359,7 @@ public static class IconHelper
         }
     }
 
-    private static ImageSource? TryGetLegacyShellIcon(string path, bool isDirectory, int size)
+    private static ImageSource? TryGetLegacyShellIcon(string path, bool isDirectory)
     {
         var shfi = new SHFILEINFO();
         var flags = ShgfiIcon | ShgfiLargeIcon;
@@ -286,8 +390,7 @@ public static class IconHelper
 
         try
         {
-            using var icon = (System.Drawing.Icon)System.Drawing.Icon.FromHandle(shfi.hIcon).Clone();
-            return ToImageSource(icon, size);
+            return ToImageSource(shfi.hIcon);
         }
         finally
         {
@@ -322,8 +425,7 @@ public static class IconHelper
 
         try
         {
-            using var icon = (System.Drawing.Icon)System.Drawing.Icon.FromHandle(icons[0]).Clone();
-            return ToImageSource(icon, size);
+            return ToImageSource(icons[0]);
         }
         finally
         {
@@ -333,65 +435,60 @@ public static class IconHelper
 
     private static ImageSource LoadImage(string path, int size)
     {
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.UriSource = new Uri(path, UriKind.Absolute);
-        bitmap.DecodePixelWidth = Math.Max(size, HighResExtractSize);
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.EndInit();
-        bitmap.Freeze();
-        return bitmap;
+        var decoder = BitmapDecoder.Create(
+            new Uri(path, UriKind.Absolute),
+            BitmapCreateOptions.IgnoreColorProfile,
+            BitmapCacheOption.OnLoad);
+
+        BitmapFrame? largest = null;
+        BitmapFrame? smallestAboveTarget = null;
+        var largestSize = 0;
+        var smallestAboveTargetSize = int.MaxValue;
+
+        foreach (var frame in decoder.Frames)
+        {
+            var frameSize = Math.Min(frame.PixelWidth, frame.PixelHeight);
+
+            if (frameSize > largestSize)
+            {
+                largest = frame;
+                largestSize = frameSize;
+            }
+
+            if (frameSize >= size && frameSize < smallestAboveTargetSize)
+            {
+                smallestAboveTarget = frame;
+                smallestAboveTargetSize = frameSize;
+            }
+        }
+
+        var selected = smallestAboveTarget ?? largest
+            ?? throw new InvalidOperationException($"No image frame found in '{path}'.");
+
+        if (selected.CanFreeze)
+        {
+            selected.Freeze();
+        }
+
+        return selected;
     }
 
-    private static ImageSource ToImageSource(System.Drawing.Icon icon, int size)
+    private static ImageSource ToImageSource(IntPtr hIcon)
     {
-        using var bitmap = icon.ToBitmap();
-        return BitmapToImageSource(ScaleBitmap(bitmap, size));
+        var source = Imaging.CreateBitmapSourceFromHIcon(
+            hIcon,
+            Int32Rect.Empty,
+            BitmapSizeOptions.FromEmptyOptions());
+        source.Freeze();
+        return source;
     }
-
-    private static System.Drawing.Bitmap ScaleBitmap(System.Drawing.Bitmap source, int size)
-    {
-        if (source.Width == size && source.Height == size)
-        {
-            return (System.Drawing.Bitmap)source.Clone();
-        }
-
-        var scaled = new System.Drawing.Bitmap(size, size);
-        using (var graphics = System.Drawing.Graphics.FromImage(scaled))
-        {
-            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            graphics.SmoothingMode = SmoothingMode.HighQuality;
-            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            graphics.DrawImage(source, 0, 0, size, size);
-        }
-
-        return scaled;
-    }
-
-    private static ImageSource BitmapToImageSource(System.Drawing.Bitmap bitmap)
-    {
-        var hBitmap = bitmap.GetHbitmap();
-        try
-        {
-            var source = Imaging.CreateBitmapSourceFromHBitmap(
-                hBitmap,
-                IntPtr.Zero,
-                Int32Rect.Empty,
-                BitmapSizeOptions.FromEmptyOptions());
-            source.Freeze();
-            return source;
-        }
-        finally
-        {
-            DeleteObject(hBitmap);
-            bitmap.Dispose();
-        }
-    }
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(IntPtr hObject);
 
     private static ImageSource GetDefaultIcon(int size)
+    {
+        return PlaceholderIcon.Value;
+    }
+
+    private static ImageSource CreateDefaultIcon(int size)
     {
         var drawingVisual = new DrawingVisual();
         using (var dc = drawingVisual.RenderOpen())
@@ -415,6 +512,93 @@ public static class IconHelper
         rtb.Render(drawingVisual);
         rtb.Freeze();
         return rtb;
+    }
+
+    private static string? ResolveCustomIcon(string? path)
+    {
+        return !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? path : null;
+    }
+
+    private static string CreateCacheKey(
+        LaunchItem item,
+        int size,
+        string? customIconPath)
+    {
+        var itemPath = item.Path ?? string.Empty;
+        var customPath = customIconPath ?? string.Empty;
+        return string.Concat(
+            ((int)item.ItemType).ToString(),
+            "|",
+            size.ToString(),
+            "|",
+            itemPath.Length.ToString(),
+            ":",
+            itemPath,
+            "|",
+            customPath.Length.ToString(),
+            ":",
+            customPath,
+            "|",
+            GetResourceVersion(itemPath),
+            "|",
+            customIconPath == null ? "none" : GetResourceVersion(customIconPath));
+    }
+
+    private static string GetResourceVersion(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var info = new FileInfo(path);
+                return $"f:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
+            }
+
+            if (Directory.Exists(path))
+            {
+                var info = new DirectoryInfo(path);
+                return $"d:{info.LastWriteTimeUtc.Ticks}";
+            }
+        }
+        catch
+        {
+            // A transient filesystem error should not prevent fallback icon rendering.
+        }
+
+        return "missing";
+    }
+
+    private static bool TryGetCachedIcon(string cacheKey, out ImageSource image)
+    {
+        if (IconCache.TryGetValue(cacheKey, out var entry))
+        {
+            entry.Touch();
+            image = entry.Source;
+            return true;
+        }
+
+        image = null!;
+        return false;
+    }
+
+    private static void TrimIconCache()
+    {
+        if (IconCache.Count <= MaxIconCacheEntries)
+        {
+            return;
+        }
+
+        var removeCount = IconCache.Count - TrimIconCacheTarget;
+        var oldestKeys = IconCache
+            .OrderBy(pair => pair.Value.LastAccessUtcTicks)
+            .Take(removeCount)
+            .Select(pair => pair.Key)
+            .ToArray();
+
+        foreach (var key in oldestKeys)
+        {
+            IconCache.TryRemove(key, out _);
+        }
     }
 
     public static LaunchItemType DetectType(string path)

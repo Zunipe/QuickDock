@@ -13,6 +13,7 @@ Windows 桌面快捷启动器，可吸附在屏幕左右边缘，快速打开文
 - **靠近呼出**：鼠标靠近边缘自动展开（可配置灵敏度）
 - **双击中键呼出**：可选模式，需双击中键才展开；拖文件到收起细条也会展开
 - **系统托盘**：隐藏到托盘，右键菜单显示窗口或退出
+- **单实例运行**：重复启动会唤醒已运行的窗口，避免多实例争用配置
 - **开机自启**：可在设置中开启
 - **深色主题**：现代化 UI，自定义图标与名称
 
@@ -61,6 +62,7 @@ dotnet run --project WpfApp1/WpfApp1.csproj
 **右键**图标：
 
 - 修改名称和图标
+- 打开所在文件夹
 - 删除
 
 ### 窗口操作
@@ -75,7 +77,7 @@ dotnet run --project WpfApp1/WpfApp1.csproj
 
 ### 设置项
 
-- **开机自启动**：写入当前用户注册表（可能需要 UAC 确认）
+- **开机自启动**：写入当前用户注册表，不需要管理员权限
 - **边框吸附**：启用后窗口可折叠到屏幕边缘
 - **吸附位置**：左侧 / 右侧 / 自由位置
 - **呼出方式**：
@@ -91,17 +93,20 @@ dotnet run --project WpfApp1/WpfApp1.csproj
 %AppData%\QuickDock\data.json
 ```
 
+保存时使用临时文件、磁盘刷新和原子替换，并保留上一版 `data.json.bak`。如果主配置损坏，程序会保留 `data.json.corrupt-时间戳` 并尝试从备份恢复。
+
 ## 项目结构
 
 ```
 WpfApp1/
 ├── WpfApp1/
 │   ├── Models/          # 数据模型
-│   ├── ViewModels/    # MVVM 视图模型
-│   ├── Views/         # 对话框与设置页
-│   ├── Services/      # 吸附、呼出、托盘、图标、持久化等
-│   ├── Themes/        # 深色主题样式
-│   └── Assets/        # 应用图标
+│   ├── ViewModels/      # MVVM 视图模型
+│   ├── Views/           # 对话框与设置页
+│   ├── Services/        # 吸附、呼出、托盘、图标、持久化等
+│   ├── Themes/          # 深色主题样式
+│   └── Assets/          # 应用图标
+├── WpfApp1.Tests/       # 数据保存、边缘几何、启动项与视图模型测试
 └── README.md
 ```
 
@@ -126,6 +131,20 @@ dotnet run --project WpfApp1/WpfApp1.csproj -- --generate-icon
 ```bash
 dotnet build WpfApp1/WpfApp1.csproj -c Release
 ```
+
+### 运行测试
+
+```bash
+dotnet test WpfApp1.Tests/WpfApp1.Tests.csproj -c Release
+```
+
+### 发布单文件版本
+
+```bash
+dotnet publish WpfApp1/WpfApp1.csproj -p:PublishProfile=win-x64
+```
+
+发布产物位于 `WpfApp1/bin/Release/net10.0-windows/win-x64/publish/`。
 
 ## 许可证
 

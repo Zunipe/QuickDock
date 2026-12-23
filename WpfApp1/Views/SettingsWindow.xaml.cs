@@ -16,13 +16,13 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _settings = CloneSettings(settings);
         _onSave = onSave;
-        _originalStartup = _settings.StartWithWindows;
+        _originalStartup = StartupHelper.IsStartupEnabled();
         LoadSettings();
     }
 
     private void LoadSettings()
     {
-        StartupCheckBox.IsChecked = StartupHelper.IsStartupEnabled();
+        StartupCheckBox.IsChecked = _originalStartup;
         EdgeSnapCheckBox.IsChecked = _settings.EnableEdgeSnap;
         ProximitySlider.Value = _settings.ProximityThreshold;
 
@@ -61,13 +61,14 @@ public partial class SettingsWindow : Window
             if (!StartupHelper.SetStartup(wantStartup))
             {
                 DialogHelper.ShowWarning(
-                    "设置开机自启动失败。请确认已授予管理员权限。");
+                    "设置开机自启动失败，请检查当前用户注册表权限。");
                 StartupCheckBox.IsChecked = StartupHelper.IsStartupEnabled();
                 return;
             }
         }
 
-        _settings.StartWithWindows = StartupHelper.IsStartupEnabled();
+        _originalStartup = StartupHelper.IsStartupEnabled();
+        _settings.StartWithWindows = _originalStartup;
         _settings.EnableEdgeSnap = EdgeSnapCheckBox.IsChecked == true;
         _settings.SnapEdge = GetComboTag<SnapEdge>(SnapEdgeCombo);
         _settings.SummonMode = GetComboTag<SummonMode>(SummonModeCombo);
@@ -75,13 +76,11 @@ public partial class SettingsWindow : Window
 
         _onSave(_settings);
         DialogResult = true;
-        Close();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         DialogResult = false;
-        Close();
     }
 
     private static AppSettings CloneSettings(AppSettings source) => new()

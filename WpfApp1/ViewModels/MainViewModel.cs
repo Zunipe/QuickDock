@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using WpfApp1.Models;
@@ -11,15 +12,35 @@ namespace WpfApp1.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    private readonly DataStore _dataStore = new();
+    private readonly DataStore _dataStore;
+    private readonly Action<string> _reportSaveFailure;
+    private readonly DispatcherTimer _saveTimer;
+    private readonly Dictionary<string, ObservableCollection<LaunchItemViewModel>> _itemsByCategory = [];
     private AppData _data;
+    private bool _saveFailureReported;
 
     public MainViewModel()
+        : this(new DataStore(), syncStartupState: true)
     {
+    }
+
+    public MainViewModel(
+        DataStore dataStore,
+        bool syncStartupState = true,
+        Action<string>? reportSaveFailure = null)
+    {
+        _dataStore = dataStore ?? throw new ArgumentNullException(nameof(dataStore));
+        _reportSaveFailure = reportSaveFailure ?? (message => DialogHelper.ShowWarning(message, "保存失败"));
+        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _saveTimer.Tick += (_, _) => Save();
+
         _data = _dataStore.Load();
         LoadCategories();
         LoadItems();
-        SyncStartupState();
+        if (syncStartupState)
+        {
+            SyncStartupState();
+        }
     }
 
     public AppSettings Settings => _data.Settings;
@@ -62,13 +83,14 @@ public partial class MainViewModel : ObservableObject
             }
 
             SelectedCategory.Model.NoteText = value;
-            Save();
+            ScheduleSave();
             OnPropertyChanged();
         }
     }
 
     partial void OnSelectedCategoryChanged(CategoryViewModel? value)
     {
+        FlushPendingSave();
         RefreshFilteredItems();
         OnPropertyChanged(nameof(IsShortcutCategory));
         OnPropertyChanged(nameof(IsNoteCategory));
@@ -107,17 +129,24 @@ public partial class MainViewModel : ObservableObject
 
     private void RefreshFilteredItems()
     {
-        if (SelectedCategory == null)
+        var categoryId = SelectedCategory?.Id;
+        if (categoryId == null)
         {
             FilteredItems = [];
             return;
         }
 
-        FilteredItems = new ObservableCollection<LaunchItemViewModel>(
-            _data.Items
-                .Where(i => i.CategoryId == SelectedCategory.Id)
-                .OrderBy(i => i.SortOrder)
-                .Select(i => new LaunchItemViewModel(i)));
+        if (!_itemsByCategory.TryGetValue(categoryId, out var items))
+        {
+            items = new ObservableCollection<LaunchItemViewModel>(
+                _data.Items
+                    .Where(i => i.CategoryId == categoryId)
+                    .OrderBy(i => i.SortOrder)
+                    .Select(i => new LaunchItemViewModel(i)));
+            _itemsByCategory[categoryId] = items;
+        }
+
+        FilteredItems = items;
     }
 
     [RelayCommand]
@@ -154,6 +183,26 @@ public partial class MainViewModel : ObservableObject
 
     public void DeleteCategoryItem(CategoryViewModel category) => DeleteCategory(category);
 
+    public void MoveCategoryItem(CategoryViewModel category, int delta)
+    {
+        var index = Categories.IndexOf(category);
+        var newIndex = index + delta;
+
+        if (index < 0 || newIndex < 0 || newIndex >= Categories.Count)
+        {
+            return;
+        }
+
+        Categories.Move(index, newIndex);
+
+        for (var i = 0; i < Categories.Count; i++)
+        {
+            Categories[i].Model.SortOrder = i;
+        }
+
+        Save();
+    }
+
     public void AddItemFromPath(string path, int insertIndex = -1)
     {
         if (SelectedCategory?.Type != CategoryType.Shortcut)
@@ -169,17 +218,13 @@ public partial class MainViewModel : ObservableObject
         var item = LaunchService.CreateFromPath(path, SelectedCategory.Id);
         _data.Items.Add(item);
 
-        var list = FilteredItems.ToList();
-        var vm = new LaunchItemViewModel(item);
-
-        if (insertIndex < 0 || insertIndex > list.Count)
+        if (insertIndex < 0 || insertIndex > FilteredItems.Count)
         {
-            insertIndex = list.Count;
+            insertIndex = FilteredItems.Count;
         }
 
-        list.Insert(insertIndex, vm);
-        ApplySortOrders(list);
-        FilteredItems = new ObservableCollection<LaunchItemViewModel>(list);
+        FilteredItems.Insert(insertIndex, new LaunchItemViewModel(item));
+        ApplySortOrders(FilteredItems);
         Save();
     }
 
@@ -190,8 +235,17 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var list = FilteredItems.ToList();
-        var oldIndex = list.FindIndex(i => i.Id == itemId);
+        var list = FilteredItems;
+        var oldIndex = -1;
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == itemId)
+            {
+                oldIndex = i;
+                break;
+            }
+        }
+
         if (oldIndex < 0)
         {
             return;
@@ -221,7 +275,6 @@ public partial class MainViewModel : ObservableObject
         list.RemoveAt(oldIndex);
         list.Insert(insertIndex, item);
         ApplySortOrders(list);
-        FilteredItems = new ObservableCollection<LaunchItemViewModel>(list);
         Save();
     }
 
@@ -249,7 +302,8 @@ public partial class MainViewModel : ObservableObject
         }
 
         _data.Items.RemoveAll(i => i.Id == item.Id);
-        RefreshFilteredItems();
+        FilteredItems.Remove(item);
+        ApplySortOrders(FilteredItems);
         Save();
     }
 
@@ -264,8 +318,6 @@ public partial class MainViewModel : ObservableObject
         var dialog = new ItemEditDialog(item);
         if (DialogHelper.ShowDialog(dialog) == true)
         {
-            item.RefreshIcon();
-            OnPropertyChanged(nameof(FilteredItems));
             Save();
         }
     }
@@ -325,6 +377,7 @@ public partial class MainViewModel : ObservableObject
         _data.Items.RemoveAll(i => i.CategoryId == category.Id);
         _data.Categories.RemoveAll(c => c.Id == category.Id);
         Categories.Remove(category);
+        _itemsByCategory.Remove(category.Id);
         SelectedCategory = Categories.FirstOrDefault();
         RefreshFilteredItems();
         Save();
@@ -346,9 +399,38 @@ public partial class MainViewModel : ObservableObject
 
     public event Action? HideToTrayRequested;
 
-    public void Save()
+    public bool Save()
     {
-        _dataStore.Save(_data);
+        _saveTimer.Stop();
+        var result = _dataStore.Save(_data);
+        if (result.Success)
+        {
+            _saveFailureReported = false;
+            return true;
+        }
+
+        if (!_saveFailureReported)
+        {
+            _saveFailureReported = true;
+            _reportSaveFailure(
+                $"保存配置失败：{result.ErrorMessage}\n请检查磁盘空间或数据目录权限。");
+        }
+
+        return false;
+    }
+
+    private void ScheduleSave()
+    {
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    public void FlushPendingSave()
+    {
+        if (_saveTimer.IsEnabled)
+        {
+            Save();
+        }
     }
 
     private void SaveSettings(AppSettings settings)
@@ -370,6 +452,10 @@ public partial class MainViewModel : ObservableObject
         if (IsExpanded != expanded)
         {
             IsExpanded = expanded;
+        }
+        else
+        {
+            Settings.IsExpanded = expanded;
         }
     }
 }

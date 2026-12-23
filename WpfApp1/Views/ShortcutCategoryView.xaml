@@ -11,7 +11,8 @@
     </views:CategoryContentViewBase.Resources>
 
     <Grid>
-        <ScrollViewer VerticalScrollBarVisibility="Hidden"
+        <ScrollViewer x:Name="ItemsScrollViewer"
+                      VerticalScrollBarVisibility="Hidden"
                       HorizontalScrollBarVisibility="Disabled"
                       Padding="4">
             <ItemsControl x:Name="LaunchItemsControl"
@@ -34,6 +35,7 @@
                             <Border.ContextMenu>
                                 <ContextMenu Opened="ContextMenu_Opened">
                                     <MenuItem Header="修改名称和图标" Click="EditItemMenuItem_Click"/>
+                                    <MenuItem Header="打开所在文件夹" Click="OpenContainingFolderMenuItem_Click"/>
                                     <Separator/>
                                     <MenuItem Header="删除" Click="DeleteItemMenuItem_Click"/>
                                 </ContextMenu>
@@ -45,6 +47,7 @@
                                 </Grid.RowDefinitions>
 
                                 <Image Source="{Binding Icon}" Width="40" Height="40"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                                 <TextBlock Grid.Row="1" Text="{Binding Name}"

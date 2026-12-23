@@ -1,10 +1,10 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
 using WpfApp1.Models;
 using WpfApp1.Services;
 using WpfApp1.ViewModels;
@@ -16,52 +16,49 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly EdgeSnapManager _snapManager = new();
     private readonly EdgeSummonService _summonService = new();
-    private bool _isDragging;
-    private System.Windows.Point _dragStart;
     private CategoryViewModel? _rightClickCategory;
+    private bool _isHiddenToTray;
+    private bool _isClosing;
+    private bool _displaySettingsSubscribed;
+    private bool _displayConfigurationRefreshPending;
+    private int _programmaticLayoutDepth;
 
     private const double ExpandedMinWidth = 310;
     private const double ExpandedMinHeight = 360;
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
-
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TOOLWINDOW = 0x00000080;
-
     public MainWindow()
+        : this(new MainViewModel())
+    {
+    }
+
+    internal MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        DataContext = _viewModel;
         var windowIcon = TrayIconService.GetWindowIconSource();
         Icon = windowIcon;
-        TitleBarIcon.Source = windowIcon;
-        _viewModel = (MainViewModel)DataContext;
+        TitleBarIcon.Source = TrayIconService.GetTitleBarIconSource();
         _viewModel.ExpansionChanged += OnExpansionChanged;
         _viewModel.SettingsChanged += OnSettingsChanged;
         _viewModel.HideToTrayRequested += HideToTray;
+        DialogHelper.ModalStateChanged += OnModalStateChanged;
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        StateChanged += MainWindow_StateChanged;
+        DpiChanged += MainWindow_DpiChanged;
         LocationChanged += (_, _) => SaveWindowPosition();
-        SizeChanged += (_, _) =>
-        {
-            if (_viewModel.IsExpanded)
-            {
-                _viewModel.Settings.ExpandedWidth = Width;
-                _viewModel.Settings.ExpandedHeight = Height;
-            }
-        };
+        SizeChanged += MainWindow_SizeChanged;
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplySettings();
-        IntPtr hWnd = new WindowInteropHelper(this).Handle;
-        int exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
-        SetWindowLong(hWnd, GWL_EXSTYLE, exStyle | WS_EX_TOOLWINDOW);
+        if (!_displaySettingsSubscribed)
+        {
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            _displaySettingsSubscribed = true;
+        }
 
         if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
         {
@@ -70,16 +67,31 @@ public partial class MainWindow : Window
         }
         else
         {
-            _viewModel.SetExpanded(_viewModel.Settings.IsExpanded);
-            MinWidth = ExpandedMinWidth;
-            MinHeight = ExpandedMinHeight;
+            _viewModel.SetExpanded(true);
+            ApplyExpandedLayout(activate: false);
         }
 
         StartSummonService();
+        UpdateSummonServiceState();
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        _isClosing = true;
+        DialogHelper.ModalStateChanged -= OnModalStateChanged;
+        StateChanged -= MainWindow_StateChanged;
+        DpiChanged -= MainWindow_DpiChanged;
+        if (_displaySettingsSubscribed)
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            _displaySettingsSubscribed = false;
+        }
+
         SaveWindowPosition();
         _viewModel.Save();
         _summonService.Dispose();
@@ -89,20 +101,26 @@ public partial class MainWindow : Window
     {
         SaveWindowPosition();
         _viewModel.Save();
+        _isHiddenToTray = true;
+        _summonService.Suspend();
         Hide();
         ShowInTaskbar = false;
     }
 
     public void RestoreFromTray()
     {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        _isHiddenToTray = false;
         Show();
         WindowState = WindowState.Normal;
 
-        if (_viewModel.IsExpanded)
-        {
-            ShowInTaskbar = true;
-        }
-        else if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
+        if (_viewModel.Settings.EnableEdgeSnap
+            && _viewModel.Settings.SnapEdge != SnapEdge.None
+            && !_viewModel.IsExpanded)
         {
             ShowInTaskbar = false;
         }
@@ -114,13 +132,14 @@ public partial class MainWindow : Window
         Activate();
         Focus();
         Topmost = true;
+        UpdateSummonServiceState();
     }
 
     private void OnExpansionChanged(bool expanded)
     {
         if (expanded)
         {
-            ApplyExpandedState();
+            ApplyExpandedLayout(activate: true);
         }
         else
         {
@@ -133,75 +152,87 @@ public partial class MainWindow : Window
         _summonService.UpdateSettings(_viewModel.Settings);
         _viewModel.NotifySnapStateChanged();
 
-        if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
+        RunProgrammaticLayout(() =>
         {
-            if (_viewModel.IsExpanded)
+            if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
             {
-                ApplyExpandedState();
+                if (_viewModel.IsExpanded)
+                {
+                    ApplyExpandedLayout(activate: false);
+                }
+                else
+                {
+                    ApplyCollapsedState();
+                }
             }
             else
             {
-                ApplyCollapsedState();
+                ShowInTaskbar = true;
+                ResizeMode = ResizeMode.CanResizeWithGrip;
+                MinWidth = ExpandedMinWidth;
+                MinHeight = ExpandedMinHeight;
+                if (!_viewModel.IsExpanded)
+                {
+                    _viewModel.SetExpanded(true);
+                }
+                else
+                {
+                    ApplyExpandedLayout(activate: false);
+                }
             }
-        }
-        else
+        });
+    }
+
+    private void ApplyExpandedState()
+    {
+        ApplyExpandedLayout(activate: true);
+    }
+
+    private void ApplyExpandedLayout(bool activate)
+    {
+        RunProgrammaticLayout(() =>
         {
             ShowInTaskbar = true;
             ResizeMode = ResizeMode.CanResizeWithGrip;
             MinWidth = ExpandedMinWidth;
             MinHeight = ExpandedMinHeight;
-            ApplySettings();
-        }
-    }
-
-    private void ApplySettings()
-    {
-        var settings = _viewModel.Settings;
-
-        if (settings.EnableEdgeSnap && settings.SnapEdge != SnapEdge.None)
-        {
-            _snapManager.ApplySnap(this, settings, collapse: !_viewModel.IsExpanded);
-        }
-        else if (settings.WindowLeft is double left && settings.WindowTop is double top)
-        {
-            Left = left;
-            Top = top;
-            Width = settings.ExpandedWidth;
-            Height = settings.ExpandedHeight;
-        }
-    }
-
-    private void ApplyExpandedState()
-    {
-        ShowInTaskbar = true;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
-        MinWidth = ExpandedMinWidth;
-        MinHeight = ExpandedMinHeight;
-        _snapManager.ApplySnap(this, _viewModel.Settings, collapse: false);
-        _summonService.IsExpanded = true;
-        Activate();
+            _snapManager.ApplySnap(this, _viewModel.Settings, collapse: false);
+            _summonService.IsExpanded = true;
+            if (activate)
+            {
+                Activate();
+            }
+        });
     }
 
     private void ApplyCollapsedState()
     {
-        if (_viewModel.IsExpanded)
+        RunProgrammaticLayout(() =>
         {
-            _viewModel.Settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
-            _viewModel.Settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
-        }
+            if (_viewModel.IsExpanded)
+            {
+                _viewModel.Settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
+                _viewModel.Settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
+            }
 
-        if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
-        {
-            _viewModel.Settings.WindowTop = Top;
+            if (_viewModel.Settings.EnableEdgeSnap && _viewModel.Settings.SnapEdge != SnapEdge.None)
+            {
+                _viewModel.Settings.WindowTop = Top;
 
-            ShowInTaskbar = false;
-            ResizeMode = ResizeMode.NoResize;
-            MinWidth = 0;
-            MinHeight = 0;
-            _snapManager.ApplySnap(this, _viewModel.Settings, collapse: true);
-        }
+                ShowInTaskbar = false;
+                ResizeMode = ResizeMode.NoResize;
+                MinWidth = 0;
+                MinHeight = 0;
+                _snapManager.ApplySnap(this, _viewModel.Settings, collapse: true);
+            }
+            else
+            {
+                _summonService.IsExpanded = true;
+                return;
+            }
 
-        _summonService.IsExpanded = false;
+            _summonService.IsExpanded = false;
+        });
     }
 
     private void StartSummonService()
@@ -213,6 +244,124 @@ public partial class MainWindow : Window
             GetPhysicalBounds,
             ExpandFromEdge,
             CollapseToEdge);
+    }
+
+    private void OnModalStateChanged(bool isOpen)
+    {
+        UpdateSummonServiceState();
+    }
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        UpdateSummonServiceState();
+    }
+
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_programmaticLayoutDepth > 0
+            || !_viewModel.IsExpanded
+            || WindowState != WindowState.Normal
+            || !IsLoaded
+            || !IsVisible)
+        {
+            return;
+        }
+
+        _viewModel.Settings.ExpandedWidth = Width;
+        _viewModel.Settings.ExpandedHeight = Height;
+    }
+
+    private void MainWindow_DpiChanged(object sender, DpiChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, this)
+            || e.OldDpi.Equals(e.NewDpi))
+        {
+            return;
+        }
+
+        QueueDisplayConfigurationRefresh();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        QueueDisplayConfigurationRefresh();
+    }
+
+    private void QueueDisplayConfigurationRefresh()
+    {
+        if (_displayConfigurationRefreshPending || _isClosing)
+        {
+            return;
+        }
+
+        _displayConfigurationRefreshPending = true;
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Loaded,
+            new Action(() =>
+            {
+                _displayConfigurationRefreshPending = false;
+                HandleDisplayConfigurationChanged();
+            }));
+    }
+
+    private void HandleDisplayConfigurationChanged()
+    {
+        if (_isClosing || !IsLoaded || !IsVisible || _isHiddenToTray)
+        {
+            return;
+        }
+
+        RunProgrammaticLayout(() =>
+        {
+            var settings = _viewModel.Settings;
+            if (settings.EnableEdgeSnap && settings.SnapEdge != SnapEdge.None)
+            {
+                if (_viewModel.IsExpanded)
+                {
+                    ApplyExpandedLayout(activate: false);
+                }
+                else
+                {
+                    ApplyCollapsedState();
+                }
+            }
+            else
+            {
+                ShowInTaskbar = true;
+                _snapManager.ApplySnap(this, settings, collapse: false);
+            }
+
+            SaveWindowPosition();
+            _viewModel.Save();
+        });
+    }
+
+    private void RunProgrammaticLayout(Action action)
+    {
+        _programmaticLayoutDepth++;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _programmaticLayoutDepth--;
+        }
+    }
+
+    private void UpdateSummonServiceState()
+    {
+        if (_isClosing
+            || _isHiddenToTray
+            || WindowState == WindowState.Minimized
+            || DialogHelper.HasOpenModal)
+        {
+            _summonService.Suspend();
+        }
+        else
+        {
+            _summonService.Resume();
+        }
     }
 
     private NativeRect GetPhysicalBounds()
@@ -303,7 +452,8 @@ public partial class MainWindow : Window
 
     private void SaveWindowPosition()
     {
-        if (_viewModel.Settings.SnapEdge == SnapEdge.None)
+        if (!_viewModel.Settings.EnableEdgeSnap
+            || _viewModel.Settings.SnapEdge == SnapEdge.None)
         {
             _viewModel.Settings.WindowLeft = Left;
             _viewModel.Settings.WindowTop = Top;
@@ -327,9 +477,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        _isDragging = true;
-        _dragStart = e.GetPosition(this);
-        CaptureMouse();
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        HandleDragEnd();
     }
 
     private void RootBorder_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -338,34 +495,6 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
         }
-    }
-
-    protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-
-        if (!_isDragging || e.LeftButton != MouseButtonState.Pressed)
-        {
-            return;
-        }
-
-        var currentPos = PointToScreen(e.GetPosition(this));
-        Left = currentPos.X - _dragStart.X;
-        Top = currentPos.Y - _dragStart.Y;
-    }
-
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        base.OnMouseLeftButtonUp(e);
-
-        if (!_isDragging)
-        {
-            return;
-        }
-
-        _isDragging = false;
-        ReleaseMouseCapture();
-        HandleDragEnd();
     }
 
     private void HandleDragEnd()
@@ -397,41 +526,47 @@ public partial class MainWindow : Window
 
     private void EnterFreeMode()
     {
-        var settings = _viewModel.Settings;
-
-        ShowInTaskbar = true;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
-        MinWidth = ExpandedMinWidth;
-        MinHeight = ExpandedMinHeight;
-
-        if (!_viewModel.IsExpanded)
+        RunProgrammaticLayout(() =>
         {
-            _viewModel.SetExpanded(true);
-        }
+            var settings = _viewModel.Settings;
 
-        settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
-        settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
-        settings.WindowLeft = Left;
-        settings.WindowTop = Top;
-        _summonService.IsExpanded = true;
+            ShowInTaskbar = true;
+            ResizeMode = ResizeMode.CanResizeWithGrip;
+            MinWidth = ExpandedMinWidth;
+            MinHeight = ExpandedMinHeight;
+
+            if (!_viewModel.IsExpanded)
+            {
+                _viewModel.SetExpanded(true);
+            }
+
+            settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
+            settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
+            settings.WindowLeft = Left;
+            settings.WindowTop = Top;
+            _summonService.IsExpanded = true;
+        });
     }
 
     private void EnterSnapMode(SnapEdge edge)
     {
-        var settings = _viewModel.Settings;
-        settings.SnapEdge = edge;
-        settings.WindowTop = Top;
-        settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
-        settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
+        RunProgrammaticLayout(() =>
+        {
+            var settings = _viewModel.Settings;
+            settings.SnapEdge = edge;
+            settings.WindowTop = Top;
+            settings.ExpandedWidth = Math.Max(Width, ExpandedMinWidth);
+            settings.ExpandedHeight = Math.Max(Height, ExpandedMinHeight);
 
-        if (_viewModel.IsExpanded)
-        {
-            ApplyExpandedState();
-        }
-        else
-        {
-            ApplyCollapsedState();
-        }
+            if (_viewModel.IsExpanded)
+            {
+                ApplyExpandedState();
+            }
+            else
+            {
+                ApplyCollapsedState();
+            }
+        });
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)
@@ -441,14 +576,23 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (menu.PlacementTarget is FrameworkElement target)
+        var category = _rightClickCategory;
+        menu.Tag = category;
+
+        var hasCategory = category != null;
+        var categoryVisibility = hasCategory ? Visibility.Visible : Visibility.Collapsed;
+
+        NewCategoryMenuItem.Visibility = hasCategory ? Visibility.Collapsed : Visibility.Visible;
+        RenameCategoryMenuItem.Visibility = categoryVisibility;
+        MoveUpCategoryMenuItem.Visibility = categoryVisibility;
+        MoveDownCategoryMenuItem.Visibility = categoryVisibility;
+        DeleteCategoryMenuItem.Visibility = categoryVisibility;
+
+        if (category != null)
         {
-            menu.Tag = target switch
-            {
-                ListBoxItem listBoxItem => listBoxItem.DataContext,
-                ListBox when _rightClickCategory != null => _rightClickCategory,
-                _ => target.DataContext ?? target.Tag
-            };
+            var index = _viewModel.Categories.IndexOf(category);
+            MoveUpCategoryMenuItem.IsEnabled = index > 0;
+            MoveDownCategoryMenuItem.IsEnabled = index >= 0 && index < _viewModel.Categories.Count - 1;
         }
     }
 
@@ -474,6 +618,69 @@ public partial class MainWindow : Window
         if (GetContextMenuTarget(sender) is CategoryViewModel category)
         {
             _viewModel.RenameCategoryItem(category);
+        }
+    }
+
+    private void NewCategoryMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.AddCategoryCommand.Execute(null);
+    }
+
+    private void MoveUpCategoryMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextMenuTarget(sender) is CategoryViewModel category)
+        {
+            _viewModel.MoveCategoryItem(category, -1);
+        }
+    }
+
+    private void MoveDownCategoryMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextMenuTarget(sender) is CategoryViewModel category)
+        {
+            _viewModel.MoveCategoryItem(category, 1);
+        }
+    }
+
+    private void CategoryListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindVisualParent<ListBoxItem>(e.OriginalSource as DependencyObject) is null)
+        {
+            return;
+        }
+
+        if (CategoryListBox.SelectedItem is CategoryViewModel category)
+        {
+            _viewModel.RenameCategoryItem(category);
+            e.Handled = true;
+        }
+    }
+
+    private void CategoryListBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (CategoryListBox.SelectedItem is not CategoryViewModel category)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.F2:
+                _viewModel.RenameCategoryItem(category);
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                _viewModel.DeleteCategoryItem(category);
+                e.Handled = true;
+                break;
+            case Key.Up when Keyboard.Modifiers == ModifierKeys.Control:
+                _viewModel.MoveCategoryItem(category, -1);
+                e.Handled = true;
+                break;
+            case Key.Down when Keyboard.Modifiers == ModifierKeys.Control:
+                _viewModel.MoveCategoryItem(category, 1);
+                e.Handled = true;
+                break;
         }
     }
 

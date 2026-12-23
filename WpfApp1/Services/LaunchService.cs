@@ -34,6 +34,48 @@ public static class LaunchService
         }
     }
 
+    public static void OpenContainingFolder(LaunchItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.Path))
+        {
+            return;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(item.Path);
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+            {
+                DialogHelper.ShowWarning($"路径不存在:\n{fullPath}");
+                return;
+            }
+
+            var root = Path.GetPathRoot(fullPath);
+            if (!string.IsNullOrEmpty(root)
+                && string.Equals(
+                    fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                OpenFolder(fullPath);
+                return;
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                UseShellExecute = true
+            };
+            psi.ArgumentList.Add("/select,");
+            psi.ArgumentList.Add(fullPath);
+            Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            DialogHelper.ShowWarning($"无法打开所在文件夹:\n{item.Path}\n{ex.Message}");
+        }
+    }
+
     private static void OpenFolder(string path)
     {
         var psi = new ProcessStartInfo

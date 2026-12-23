@@ -45,7 +45,8 @@
                     <Border Width="64" Height="64" CornerRadius="12"
                             Background="{StaticResource BgTertiaryBrush}"
                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                        <Image x:Name="IconPreview" Width="48" Height="48"/>
+                        <Image x:Name="IconPreview" Width="48" Height="48"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                         <Button Content="选择自定义图标" Style="{StaticResource ModernButton}"

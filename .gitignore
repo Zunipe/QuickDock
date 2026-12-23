@@ -1,3 +1,11 @@
 .vs
 WpfApp1/obj
 WpfApp1/bin
+WpfApp1.Tests/obj
+WpfApp1.Tests/bin
+WpfApp1.Tests/TestResults
+TestResults
+
+# AOCI agent host integration (machine-bound; do not commit)
+.mcp.json
+.mcp.json.backup.*

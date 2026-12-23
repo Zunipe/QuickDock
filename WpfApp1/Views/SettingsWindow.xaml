@@ -26,7 +26,7 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
                 <StackPanel>
                     <TextBlock Text="常规" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <CheckBox x:Name="StartupCheckBox" Content="开机自启动（需要管理员权限）"/>
+                    <CheckBox x:Name="StartupCheckBox" Content="开机自启动"/>
 
                     <Separator Margin="0,16" Background="{StaticResource BorderBrush}"/>
 

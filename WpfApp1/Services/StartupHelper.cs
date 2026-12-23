@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Security.Principal;
+using System.IO;
 using Microsoft.Win32;
 
 namespace WpfApp1.Services;
@@ -9,19 +9,13 @@ public static class StartupHelper
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "QuickDock";
 
-    public static bool IsRunningAsAdmin()
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var principal = new WindowsPrincipal(identity);
-        return principal.IsInRole(WindowsBuiltInRole.Administrator);
-    }
-
     public static bool IsStartupEnabled()
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false);
-            return key?.GetValue(AppName) is string;
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+            var command = key?.GetValue(AppName) as string;
+            return IsRegisteredCommandForExecutable(command, GetCurrentExecutablePath());
         }
         catch
         {
@@ -31,23 +25,18 @@ public static class StartupHelper
 
     public static bool SetStartup(bool enable)
     {
-        if (enable && !IsRunningAsAdmin())
-        {
-            return RequestAdminAndSetStartup(true);
-        }
-
         return WriteStartupRegistry(enable);
     }
 
     public static bool HandleStartupCommandLine(string[] args)
     {
-        if (args.Contains("--enable-startup"))
+        if (args.Contains("--enable-startup", StringComparer.OrdinalIgnoreCase))
         {
             WriteStartupRegistry(true);
             return true;
         }
 
-        if (args.Contains("--disable-startup"))
+        if (args.Contains("--disable-startup", StringComparer.OrdinalIgnoreCase))
         {
             WriteStartupRegistry(false);
             return true;
@@ -56,27 +45,33 @@ public static class StartupHelper
         return false;
     }
 
-    private static bool RequestAdminAndSetStartup(bool enable)
+    internal static bool IsRegisteredCommandForExecutable(
+        string? registeredCommand,
+        string? executablePath)
     {
-        try
+        if (string.IsNullOrWhiteSpace(registeredCommand)
+            || string.IsNullOrWhiteSpace(executablePath))
         {
-            var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
-            if (string.IsNullOrEmpty(exePath))
+            return false;
+        }
+
+        var command = registeredCommand.Trim();
+        if (command.StartsWith('"'))
+        {
+            var closingQuote = command.IndexOf('"', 1);
+            if (closingQuote <= 1 || closingQuote != command.Length - 1)
             {
                 return false;
             }
 
-            var arg = enable ? "--enable-startup" : "--disable-startup";
-            var psi = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = arg,
-                UseShellExecute = true,
-                Verb = "runas"
-            };
+            command = command[1..closingQuote];
+        }
 
-            Process.Start(psi);
-            return true;
+        try
+        {
+            var registeredPath = Path.GetFullPath(command);
+            var currentPath = Path.GetFullPath(executablePath);
+            return string.Equals(registeredPath, currentPath, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -88,22 +83,22 @@ public static class StartupHelper
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true)
-                ?? Registry.CurrentUser.CreateSubKey(RunKeyPath, true);
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
 
             if (enable)
             {
-                var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
-                if (string.IsNullOrEmpty(exePath))
+                var executablePath = GetCurrentExecutablePath();
+                if (string.IsNullOrWhiteSpace(executablePath))
                 {
                     return false;
                 }
 
-                key.SetValue(AppName, $"\"{exePath}\"");
+                key.SetValue(AppName, $"\"{Path.GetFullPath(executablePath)}\"");
             }
             else
             {
-                key.DeleteValue(AppName, false);
+                key.DeleteValue(AppName, throwOnMissingValue: false);
             }
 
             return true;
@@ -112,5 +107,10 @@ public static class StartupHelper
         {
             return false;
         }
+    }
+
+    private static string? GetCurrentExecutablePath()
+    {
+        return Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
     }
 }

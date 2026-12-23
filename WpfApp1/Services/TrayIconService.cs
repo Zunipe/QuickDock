@@ -21,7 +21,7 @@ public sealed class TrayIconService : IDisposable
     {
         _notifyIcon = new NotifyIcon
         {
-            Icon = AppIconHelper.CreateIcon(32),
+            Icon = AppIconHelper.CreateIcon(SystemInformation.SmallIconSize.Width),
             Text = "QuickDock",
             Visible = true
         };
@@ -34,7 +34,17 @@ public sealed class TrayIconService : IDisposable
 
     public static ImageSource GetWindowIconSource()
     {
-        using var bitmap = AppIconHelper.Render(32);
+        return RenderIconSource(64);
+    }
+
+    public static ImageSource GetTitleBarIconSource()
+    {
+        return RenderIconSource(32);
+    }
+
+    private static ImageSource RenderIconSource(int size)
+    {
+        using var bitmap = AppIconHelper.Render(size);
         var handle = bitmap.GetHbitmap();
         try
         {

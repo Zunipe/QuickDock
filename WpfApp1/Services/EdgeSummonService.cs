@@ -17,6 +17,9 @@ public class EdgeSummonService : IDisposable
     private IntPtr _hookId = IntPtr.Zero;
     private DateTime _lastMiddleClick = DateTime.MinValue;
     private int _middleClickCount;
+    private bool _isExpanded;
+    private bool _started;
+    private bool _suspended;
 
     private Window? _window;
     private AppSettings _settings = new();
@@ -24,7 +27,20 @@ public class EdgeSummonService : IDisposable
     private Action? _onSummon;
     private Action? _onDismiss;
 
-    public bool IsExpanded { get; set; }
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+            {
+                return;
+            }
+
+            _isExpanded = value;
+            _proximityTimer.Interval = TimeSpan.FromMilliseconds(value ? 150 : 50);
+        }
+    }
 
     public EdgeSummonService()
     {
@@ -45,49 +61,114 @@ public class EdgeSummonService : IDisposable
         _onSummon = onSummon;
         _onDismiss = onDismiss;
 
-        _proximityTimer.Start();
-        InstallHook();
+        _started = true;
+        UpdateActiveState();
     }
 
     public void UpdateSettings(AppSettings settings)
     {
         _settings = settings;
+        UpdateActiveState();
+    }
+
+    public void Suspend()
+    {
+        if (_suspended)
+        {
+            return;
+        }
+
+        _suspended = true;
+        UpdateActiveState();
+    }
+
+    public void Resume()
+    {
+        if (!_suspended)
+        {
+            return;
+        }
+
+        _suspended = false;
+        UpdateActiveState();
+    }
+
+    private void SyncHook()
+    {
+        if (CanRun()
+            && _settings.EnableEdgeSnap
+            && _settings.SnapEdge != SnapEdge.None
+            && _settings.SummonMode == SummonMode.ProximityMiddleDoubleClick)
+        {
+            InstallHook();
+        }
+        else
+        {
+            UninstallHook();
+        }
     }
 
     public void Stop()
     {
+        _started = false;
         _proximityTimer.Stop();
         UninstallHook();
     }
 
+    private void UpdateActiveState()
+    {
+        if (!CanRun()
+            || !_settings.EnableEdgeSnap
+            || _settings.SnapEdge == SnapEdge.None)
+        {
+            _proximityTimer.Stop();
+            UninstallHook();
+            return;
+        }
+
+        _proximityTimer.Start();
+        SyncHook();
+    }
+
+    private bool CanRun()
+    {
+        return _started
+            && !_suspended
+            && !DialogHelper.HasOpenModal;
+    }
+
+    private bool CanObserveWindow()
+    {
+        return CanRun()
+            && _window is { IsVisible: true, WindowState: not WindowState.Minimized };
+    }
+
     private void ProximityTimer_Tick(object? sender, EventArgs e)
     {
-        if (_window == null || _getExpandedBounds == null
+        if (!CanObserveWindow()
+            || _window == null
+            || _getExpandedBounds == null
             || _settings.SnapEdge == SnapEdge.None || !_settings.EnableEdgeSnap)
         {
             return;
         }
 
         var mousePos = NativeInput.GetCursorPosition();
-        var nearEdge = _snapManager.IsMouseNearDockEdge(_window, _settings, mousePos);
 
-        if (_settings.SummonMode == SummonMode.Proximity)
+        if (IsExpanded)
         {
-            if (nearEdge && !IsExpanded)
-            {
-                _onSummon?.Invoke();
-            }
-            else if (!nearEdge && IsExpanded && ShouldDismiss(mousePos))
+            if (ShouldDismiss(mousePos))
             {
                 _onDismiss?.Invoke();
             }
+
+            return;
         }
-        else if (_settings.SummonMode == SummonMode.ProximityMiddleDoubleClick)
+
+        if (_settings.SummonMode == SummonMode.Proximity
+            && _snapManager.IsMouseNearDockEdge(_window, _settings, mousePos))
         {
-            if (!nearEdge && IsExpanded && ShouldDismiss(mousePos))
-            {
-                _onDismiss?.Invoke();
-            }
+            _onSummon?.Invoke();
         }
     }
 
@@ -141,6 +222,7 @@ public class EdgeSummonService : IDisposable
     {
         if (nCode >= 0 && wParam == (IntPtr)WmMbuttondown
             && _settings.SummonMode == SummonMode.ProximityMiddleDoubleClick
+            && CanObserveWindow()
             && _window != null)
         {
             var mousePos = NativeInput.GetCursorPosition();
@@ -154,7 +236,10 @@ public class EdgeSummonService : IDisposable
                     if (_middleClickCount >= 2)
                     {
                         _middleClickCount = 0;
-                        System.Windows.Application.Current?.Dispatcher.Invoke(_onSummon);
+                        if (_onSummon != null)
+                        {
+                            System.Windows.Application.Current?.Dispatcher.BeginInvoke(_onSummon);
+                        }
                     }
                 }
                 else

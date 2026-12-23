@@ -8,10 +8,13 @@ namespace WpfApp1.ViewModels;
 public partial class LaunchItemViewModel : ObservableObject
 {
     private readonly LaunchItem _item;
+    private CancellationTokenSource? _iconLoadCancellation;
+    private int _iconRequestVersion;
 
     public LaunchItemViewModel(LaunchItem item)
     {
         _item = item;
+        Icon = IconHelper.GetPlaceholderIcon();
         RefreshIcon();
     }
 
@@ -41,12 +44,43 @@ public partial class LaunchItemViewModel : ObservableObject
 
     public void RefreshIcon()
     {
-        Icon = IconHelper.GetIcon(_item);
+        var requestVersion = Interlocked.Increment(ref _iconRequestVersion);
+        var cancellation = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _iconLoadCancellation, cancellation);
+        previous?.Cancel();
+        previous?.Dispose();
+
+        _ = LoadIconAsync(requestVersion, cancellation.Token);
     }
 
     public void UpdateCustomIcon(string? iconPath)
     {
         _item.CustomIconPath = iconPath;
         RefreshIcon();
+    }
+
+    private async Task LoadIconAsync(int requestVersion, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var icon = await IconHelper.GetIconAsync(_item, cancellationToken: cancellationToken);
+            if (cancellationToken.IsCancellationRequested
+                || requestVersion != Volatile.Read(ref _iconRequestVersion))
+            {
+                return;
+            }
+
+            Icon = icon;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (requestVersion == Volatile.Read(ref _iconRequestVersion))
+            {
+                Icon = IconHelper.GetPlaceholderIcon();
+            }
+        }
     }
 }
