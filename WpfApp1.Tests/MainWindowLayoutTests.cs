@@ -1,8 +1,10 @@
 using System.IO;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using WpfApp1.Models;
@@ -46,6 +48,7 @@ public sealed class MainWindowLayoutTests
 
                 window.Show();
                 PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
 
                 var summonService = (EdgeSummonService)typeof(MainWindow)
                     .GetField("_summonService", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -54,6 +57,7 @@ public sealed class MainWindowLayoutTests
 
                 viewModel.SetExpanded(true);
                 PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
 
                 Assert.Equal(360d, viewModel.Settings.ExpandedWidth, 3);
                 Assert.Equal(310d, window.Width, 3);
@@ -74,6 +78,22 @@ public sealed class MainWindowLayoutTests
                         Assert.InRange(GetShortcutRightWhitespace(window), 0d, 14d);
                     }
                 }
+
+                viewModel.SetExpanded(false);
+                PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
+
+                viewModel.SetExpanded(true);
+                PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
+
+                window.HideToTray();
+                PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
+
+                window.RestoreFromTray();
+                PumpDispatcher();
+                Assert.True(IsExcludedFromAltTab(window), GetExtendedStyleMessage(window));
             }
             finally
             {
@@ -89,6 +109,31 @@ public sealed class MainWindowLayoutTests
                 }
             }
         });
+    }
+
+    private const int GwlExStyle = -20;
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExAppWindow = 0x00040000;
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    private static bool IsExcludedFromAltTab(Window window)
+    {
+        var extendedStyle = GetExtendedStyle(window);
+        return (extendedStyle & WsExToolWindow) != 0
+            && (extendedStyle & WsExAppWindow) == 0;
+    }
+
+    private static int GetExtendedStyle(Window window)
+    {
+        var hWnd = new WindowInteropHelper(window).Handle;
+        return GetWindowLong(hWnd, GwlExStyle);
+    }
+
+    private static string GetExtendedStyleMessage(Window window)
+    {
+        return $"Extended window style is 0x{GetExtendedStyle(window):X8}.";
     }
 
     private static AppData CreateData()

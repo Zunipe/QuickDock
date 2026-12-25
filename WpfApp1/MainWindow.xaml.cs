@@ -1,7 +1,9 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -25,6 +27,15 @@ public partial class MainWindow : Window
 
     private const double ExpandedMinWidth = 310;
     private const double ExpandedMinHeight = 360;
+    private const int GwlExStyle = -20;
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExAppWindow = 0x00040000;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
     public MainWindow()
         : this(new MainViewModel())
@@ -50,6 +61,35 @@ public partial class MainWindow : Window
         DpiChanged += MainWindow_DpiChanged;
         LocationChanged += (_, _) => SaveWindowPosition();
         SizeChanged += MainWindow_SizeChanged;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ExcludeFromAltTab();
+    }
+
+    private void ExcludeFromAltTab()
+    {
+        var hWnd = new WindowInteropHelper(this).Handle;
+        if (hWnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        // WS_EX_APPWINDOW overrides WS_EX_TOOLWINDOW after WPF updates ShowInTaskbar.
+        var extendedStyle = GetWindowLong(hWnd, GwlExStyle);
+        var excludedStyle = (extendedStyle | WsExToolWindow) & ~WsExAppWindow;
+        if (excludedStyle != extendedStyle)
+        {
+            SetWindowLong(hWnd, GwlExStyle, excludedStyle);
+        }
+    }
+
+    private void SetShowInTaskbar(bool show)
+    {
+        ShowInTaskbar = show;
+        ExcludeFromAltTab();
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -104,7 +144,7 @@ public partial class MainWindow : Window
         _isHiddenToTray = true;
         _summonService.Suspend();
         Hide();
-        ShowInTaskbar = false;
+        SetShowInTaskbar(false);
     }
 
     public void RestoreFromTray()
@@ -122,11 +162,11 @@ public partial class MainWindow : Window
             && _viewModel.Settings.SnapEdge != SnapEdge.None
             && !_viewModel.IsExpanded)
         {
-            ShowInTaskbar = false;
+            SetShowInTaskbar(false);
         }
         else
         {
-            ShowInTaskbar = true;
+            SetShowInTaskbar(true);
         }
 
         Activate();
@@ -167,7 +207,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                ShowInTaskbar = true;
+                SetShowInTaskbar(true);
                 ResizeMode = ResizeMode.CanResizeWithGrip;
                 MinWidth = ExpandedMinWidth;
                 MinHeight = ExpandedMinHeight;
@@ -192,7 +232,7 @@ public partial class MainWindow : Window
     {
         RunProgrammaticLayout(() =>
         {
-            ShowInTaskbar = true;
+            SetShowInTaskbar(true);
             ResizeMode = ResizeMode.CanResizeWithGrip;
             MinWidth = ExpandedMinWidth;
             MinHeight = ExpandedMinHeight;
@@ -219,7 +259,7 @@ public partial class MainWindow : Window
             {
                 _viewModel.Settings.WindowTop = Top;
 
-                ShowInTaskbar = false;
+                SetShowInTaskbar(false);
                 ResizeMode = ResizeMode.NoResize;
                 MinWidth = 0;
                 MinHeight = 0;
@@ -327,7 +367,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                ShowInTaskbar = true;
+                SetShowInTaskbar(true);
                 _snapManager.ApplySnap(this, settings, collapse: false);
             }
 
@@ -530,7 +570,7 @@ public partial class MainWindow : Window
         {
             var settings = _viewModel.Settings;
 
-            ShowInTaskbar = true;
+            SetShowInTaskbar(true);
             ResizeMode = ResizeMode.CanResizeWithGrip;
             MinWidth = ExpandedMinWidth;
             MinHeight = ExpandedMinHeight;
