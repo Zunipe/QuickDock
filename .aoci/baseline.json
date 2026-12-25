@@ -1,0 +1,476 @@
+{
+  "version": 1,
+  "created_at": "2026-11-23T10:14:01Z",
+  "updated_at": "2026-12-25T09:08:00Z",
+  "files": {
+    ".gitattributes": {
+      "role": "index",
+      "sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476",
+      "size": 291,
+      "normalized_sha256": "21fa16a2122e2b0360b47502c577428b645437e08e9e87ffba661f84853cb476"
+    },
+    ".gitignore": {
+      "role": "index",
+      "sha256": "96da194f7dd14f420efdb0ef2b8794575fdffb29cb81c07c0e4c018cf6b49bdd",
+      "size": 193,
+      "normalized_sha256": "96da194f7dd14f420efdb0ef2b8794575fdffb29cb81c07c0e4c018cf6b49bdd"
+    },
+    "AGENTS.md": {
+      "role": "index",
+      "sha256": "dc63921120c07310b350d85dd1af5ec0a998c255aebb713517bc5a06f9978361",
+      "size": 16706,
+      "normalized_sha256": "dc63921120c07310b350d85dd1af5ec0a998c255aebb713517bc5a06f9978361"
+    },
+    "README.md": {
+      "role": "index",
+      "sha256": "b31aa0a193f7a088341165f2cbc6e883c86a0044d37fc4c262b0629c16d272af",
+      "size": 4230,
+      "normalized_sha256": "b31aa0a193f7a088341165f2cbc6e883c86a0044d37fc4c262b0629c16d272af"
+    },
+    "WpfApp1.Tests/DataStoreTests.cs": {
+      "role": "index",
+      "sha256": "6e415aad5db9aae501acae5672ede5169669f7de098bf74a36c94c0879a9592e",
+      "size": 7558,
+      "normalized_sha256": "6e415aad5db9aae501acae5672ede5169669f7de098bf74a36c94c0879a9592e"
+    },
+    "WpfApp1.Tests/EdgeGeometryTests.cs": {
+      "role": "index",
+      "sha256": "ab34f19a7f4adbe803ec61084c80a394181baf14391d337d6ec383c589d1f76a",
+      "size": 2288,
+      "normalized_sha256": "ab34f19a7f4adbe803ec61084c80a394181baf14391d337d6ec383c589d1f76a"
+    },
+    "WpfApp1.Tests/MainViewModelTests.cs": {
+      "role": "index",
+      "sha256": "3e81d870b1bdbe4d3da354bfe300fabbbfc67280e516d52df831198150350ee2",
+      "size": 1196,
+      "normalized_sha256": "3e81d870b1bdbe4d3da354bfe300fabbbfc67280e516d52df831198150350ee2"
+    },
+    "WpfApp1.Tests/MainWindowLayoutTests.cs": {
+      "role": "index",
+      "sha256": "50b050cb76d50ed020669c49bb3f71b4895af8f1d6834304a285230bea1bdce4",
+      "size": 8900,
+      "normalized_sha256": "50b050cb76d50ed020669c49bb3f71b4895af8f1d6834304a285230bea1bdce4"
+    },
+    "WpfApp1.Tests/StartupHelperTests.cs": {
+      "role": "index",
+      "sha256": "74c54cc9ec30ff5ed9e854b0c0e8d76e07a57c45cab8504b3f4c556106bf1b2b",
+      "size": 845,
+      "normalized_sha256": "74c54cc9ec30ff5ed9e854b0c0e8d76e07a57c45cab8504b3f4c556106bf1b2b"
+    },
+    "WpfApp1.Tests/WpfApp1.Tests.csproj": {
+      "role": "index",
+      "sha256": "5ee0136ebcc6f45eb5f1070a6dbdad81d223f546da61e9d4c468fab91e453846",
+      "size": 836,
+      "normalized_sha256": "5ee0136ebcc6f45eb5f1070a6dbdad81d223f546da61e9d4c468fab91e453846"
+    },
+    "WpfApp1.slnx": {
+      "role": "index",
+      "sha256": "c7179491880dbfc8060069a581c368eeed44d09a1ded6bf2c68b86a82c54512c",
+      "size": 123,
+      "normalized_sha256": "c7179491880dbfc8060069a581c368eeed44d09a1ded6bf2c68b86a82c54512c"
+    },
+    "WpfApp1/App.config": {
+      "role": "index",
+      "sha256": "b115cf3bc35c222b952386a332bb3b827c6dcb48fa0a12bb3a8ac4e9b334c5f4",
+      "size": 77,
+      "normalized_sha256": "7c12613dc953a7c5553c5b6c1a470047ff1de7442dab2add31ff166e0ed208fa"
+    },
+    "WpfApp1/App.xaml": {
+      "role": "index",
+      "sha256": "abca1f88a9645a60034796e815b0e3c39362a0058e208553b0db745c3de1ed0a",
+      "size": 490,
+      "normalized_sha256": "abca1f88a9645a60034796e815b0e3c39362a0058e208553b0db745c3de1ed0a"
+    },
+    "WpfApp1/App.xaml.cs": {
+      "role": "index",
+      "sha256": "8938df00454b4a2b2fd349608b138d55652f665187622ff7a9d52e9f8cb4ae1d",
+      "size": 3631,
+      "normalized_sha256": "8938df00454b4a2b2fd349608b138d55652f665187622ff7a9d52e9f8cb4ae1d"
+    },
+    "WpfApp1/AssemblyInfo.cs": {
+      "role": "index",
+      "sha256": "fe404cde2e8ef54bd332e47d0e7cf3de725be5f960880e9c5912fc64e3cc4146",
+      "size": 722,
+      "normalized_sha256": "fe404cde2e8ef54bd332e47d0e7cf3de725be5f960880e9c5912fc64e3cc4146"
+    },
+    "WpfApp1/Assets/AppIcon.ico": {
+      "role": "index",
+      "sha256": "036727f35824c1aa0e5dce3a9552f10959b96ec5c714dabd310ec63da92934b6",
+      "size": 8118
+    },
+    "WpfApp1/Converters/ValueConverters.cs": {
+      "role": "index",
+      "sha256": "071f4519d1bd31c1fe6a159de2772ee34fad283565ef51c3bedef0ac1c5718f0",
+      "size": 1791,
+      "normalized_sha256": "071f4519d1bd31c1fe6a159de2772ee34fad283565ef51c3bedef0ac1c5718f0"
+    },
+    "WpfApp1/MainWindow.xaml": {
+      "role": "index",
+      "sha256": "46244d592bc14b4ea65f31040f6218b184bb571818eb011bc20220573ad2124f",
+      "size": 9741,
+      "normalized_sha256": "46244d592bc14b4ea65f31040f6218b184bb571818eb011bc20220573ad2124f"
+    },
+    "WpfApp1/MainWindow.xaml.cs": {
+      "role": "index",
+      "sha256": "65d582799e1f7fc637ceef1283efc6018bf0b65d2ba450066c0f2054bbc59923",
+      "size": 20647,
+      "normalized_sha256": "65d582799e1f7fc637ceef1283efc6018bf0b65d2ba450066c0f2054bbc59923"
+    },
+    "WpfApp1/Models/AppData.cs": {
+      "role": "index",
+      "sha256": "3611f06a95b0d7618f42cf3f74f679d6a350ad38ec9715babf7228cbbfbcd297",
+      "size": 260,
+      "normalized_sha256": "3611f06a95b0d7618f42cf3f74f679d6a350ad38ec9715babf7228cbbfbcd297"
+    },
+    "WpfApp1/Models/AppSettings.cs": {
+      "role": "index",
+      "sha256": "cacdc8df3ad58b0a597022aa96a668f57fc84e63455c698e382f08f61ebe6d37",
+      "size": 577,
+      "normalized_sha256": "cacdc8df3ad58b0a597022aa96a668f57fc84e63455c698e382f08f61ebe6d37"
+    },
+    "WpfApp1/Models/Category.cs": {
+      "role": "index",
+      "sha256": "d4f5a10f5627c64083b7eeeb28218d4b701a2d3b92ba655dc2b16d4699e6b029",
+      "size": 309,
+      "normalized_sha256": "d4f5a10f5627c64083b7eeeb28218d4b701a2d3b92ba655dc2b16d4699e6b029"
+    },
+    "WpfApp1/Models/CategoryType.cs": {
+      "role": "index",
+      "sha256": "b5617ed26695884225cee164572b7620040952fcd13463ca117eb62b2c87b049",
+      "size": 86,
+      "normalized_sha256": "08c8b6adb31788f94ad0590702776af2af4c3aaffce3e161bcc2fa8efb68f755"
+    },
+    "WpfApp1/Models/LaunchItem.cs": {
+      "role": "index",
+      "sha256": "fc03dec3f4b73a9e23ab34547f7142cc7d8cf786d3358a89e76d8d8a8ebb93fe",
+      "size": 420,
+      "normalized_sha256": "fc03dec3f4b73a9e23ab34547f7142cc7d8cf786d3358a89e76d8d8a8ebb93fe"
+    },
+    "WpfApp1/Models/LaunchItemType.cs": {
+      "role": "index",
+      "sha256": "fc351445119f4e68281dca631591be4827f2d6a0248c25eb8762ff07b353cef7",
+      "size": 96,
+      "normalized_sha256": "fc351445119f4e68281dca631591be4827f2d6a0248c25eb8762ff07b353cef7"
+    },
+    "WpfApp1/Models/SnapEdge.cs": {
+      "role": "index",
+      "sha256": "804c02d000f0a80e07b73bc52398ce7a16e62c5975cda0638df46197dbef84f7",
+      "size": 82,
+      "normalized_sha256": "804c02d000f0a80e07b73bc52398ce7a16e62c5975cda0638df46197dbef84f7"
+    },
+    "WpfApp1/Models/SummonMode.cs": {
+      "role": "index",
+      "sha256": "8551b3a0d0bac704f6456355b6286a83ec67d95e8062d82fdd8be28ef9b455f2",
+      "size": 100,
+      "normalized_sha256": "8551b3a0d0bac704f6456355b6286a83ec67d95e8062d82fdd8be28ef9b455f2"
+    },
+    "WpfApp1/Properties/PublishProfiles/win-x64.pubxml": {
+      "role": "index",
+      "sha256": "f3ac65b98faee69618565b0fe74a27a93cce5ee01fda5ff5de5b1cf5ac4f3d3c",
+      "size": 720,
+      "normalized_sha256": "f3ac65b98faee69618565b0fe74a27a93cce5ee01fda5ff5de5b1cf5ac4f3d3c"
+    },
+    "WpfApp1/Properties/Settings.Designer.cs": {
+      "role": "index",
+      "sha256": "f810013b7eb79e5249d1b497df5e78df3f3ca7a432d090842ae4e6ccf9cb84b8",
+      "size": 1107,
+      "normalized_sha256": "4c961c27fe38d6173dd21c145f9af2dfc516ac7e01f337b99129bd13e5476ece"
+    },
+    "WpfApp1/Properties/Settings.settings": {
+      "role": "index",
+      "sha256": "6fd5dfd9c7171147c5395d52ac220bae0d13efac35e4e7449ebf29dfeedec42b",
+      "size": 233,
+      "normalized_sha256": "a7d0725152e1d024a660fee86c5ab0340685aefeeb4036fa2cebad864e782ef4"
+    },
+    "WpfApp1/Services/AppIconHelper.cs": {
+      "role": "index",
+      "sha256": "5ac43db5f70395aa62ebc08842d425d5fbcf7e210b9b21536ec65eba6cc242b9",
+      "size": 5038,
+      "normalized_sha256": "5ac43db5f70395aa62ebc08842d425d5fbcf7e210b9b21536ec65eba6cc242b9"
+    },
+    "WpfApp1/Services/DataStore.cs": {
+      "role": "index",
+      "sha256": "ea7d775f95892f2e341e0589a85b37c832dbc9149b9a35b1dfeb2ec3535a269e",
+      "size": 12822,
+      "normalized_sha256": "ea7d775f95892f2e341e0589a85b37c832dbc9149b9a35b1dfeb2ec3535a269e"
+    },
+    "WpfApp1/Services/DialogHelper.cs": {
+      "role": "index",
+      "sha256": "1aad26749204df7949371bd74edaa3e6ccb0d7be3726de9727e45eb34134d411",
+      "size": 3042,
+      "normalized_sha256": "1aad26749204df7949371bd74edaa3e6ccb0d7be3726de9727e45eb34134d411"
+    },
+    "WpfApp1/Services/EdgeGeometry.cs": {
+      "role": "index",
+      "sha256": "e75e5f3d388c9f2b3b0d37e5867b2f6e7244b84158c66db1de20f91616d6ef6d",
+      "size": 2537,
+      "normalized_sha256": "e75e5f3d388c9f2b3b0d37e5867b2f6e7244b84158c66db1de20f91616d6ef6d"
+    },
+    "WpfApp1/Services/EdgeSnapManager.cs": {
+      "role": "index",
+      "sha256": "384ad28d95ed5173d0476d40915655da0a4c98cafe71c1608f84d7828c5669b3",
+      "size": 7219,
+      "normalized_sha256": "384ad28d95ed5173d0476d40915655da0a4c98cafe71c1608f84d7828c5669b3"
+    },
+    "WpfApp1/Services/EdgeSummonService.cs": {
+      "role": "index",
+      "sha256": "68f6860b64c7a423c53f7e1807cfe154e3ec81d58654449fd3e2ec103ef19b18",
+      "size": 8014,
+      "normalized_sha256": "68f6860b64c7a423c53f7e1807cfe154e3ec81d58654449fd3e2ec103ef19b18"
+    },
+    "WpfApp1/Services/IconHelper.cs": {
+      "role": "index",
+      "sha256": "cf9fc3884019952e2439e1d7ddcbcf65cee137812a5efb06e48903b403389872",
+      "size": 18085,
+      "normalized_sha256": "cf9fc3884019952e2439e1d7ddcbcf65cee137812a5efb06e48903b403389872"
+    },
+    "WpfApp1/Services/ItemDragDropHelper.cs": {
+      "role": "index",
+      "sha256": "6c93605ae9ab3f9f12c4a3381a351e55b17c1b2241a05b10c69e32a3854ba2b7",
+      "size": 2417,
+      "normalized_sha256": "6c93605ae9ab3f9f12c4a3381a351e55b17c1b2241a05b10c69e32a3854ba2b7"
+    },
+    "WpfApp1/Services/LaunchService.cs": {
+      "role": "index",
+      "sha256": "3a1ea102fd34beedfc52fbf77a5a03a4176483a44cb88dd070e4f056de8b8b5d",
+      "size": 4834,
+      "normalized_sha256": "3a1ea102fd34beedfc52fbf77a5a03a4176483a44cb88dd070e4f056de8b8b5d"
+    },
+    "WpfApp1/Services/StartupHelper.cs": {
+      "role": "index",
+      "sha256": "9e86de9d7b122628c8d04b6af7ad0fa09e0ee1a46fb514586381b2dee01b3287",
+      "size": 3121,
+      "normalized_sha256": "9e86de9d7b122628c8d04b6af7ad0fa09e0ee1a46fb514586381b2dee01b3287"
+    },
+    "WpfApp1/Services/TrayIconService.cs": {
+      "role": "index",
+      "sha256": "63abe5a0e8c3c849a3bf079f1218625cc6b25bd083d83b3584729316c61f3a44",
+      "size": 3412,
+      "normalized_sha256": "63abe5a0e8c3c849a3bf079f1218625cc6b25bd083d83b3584729316c61f3a44"
+    },
+    "WpfApp1/Themes/ModernTheme.xaml": {
+      "role": "index",
+      "sha256": "0bdc3e93914ad9cdccec9b026a4d5a8b299910e5a52a98c009983a6e7e257015",
+      "size": 22117,
+      "normalized_sha256": "0bdc3e93914ad9cdccec9b026a4d5a8b299910e5a52a98c009983a6e7e257015"
+    },
+    "WpfApp1/ViewModels/CategoryViewModel.cs": {
+      "role": "index",
+      "sha256": "06787e5249dab0564c0e56e2c6e1d0e0d17e9beda50a349fcc0680937c4b7edf",
+      "size": 666,
+      "normalized_sha256": "06787e5249dab0564c0e56e2c6e1d0e0d17e9beda50a349fcc0680937c4b7edf"
+    },
+    "WpfApp1/ViewModels/LaunchItemViewModel.cs": {
+      "role": "index",
+      "sha256": "849bedf178c5fcafef50d5188d28096267d330b3f71f62242f3757830e96665f",
+      "size": 2182,
+      "normalized_sha256": "849bedf178c5fcafef50d5188d28096267d330b3f71f62242f3757830e96665f"
+    },
+    "WpfApp1/ViewModels/MainViewModel.cs": {
+      "role": "index",
+      "sha256": "b5b4ec1c57087eb8eb69e94bc961ec5e30faec9a49cbca43a2496e33fcc15877",
+      "size": 11977,
+      "normalized_sha256": "b5b4ec1c57087eb8eb69e94bc961ec5e30faec9a49cbca43a2496e33fcc15877"
+    },
+    "WpfApp1/Views/AddCategoryDialog.xaml": {
+      "role": "index",
+      "sha256": "5cd06d044d25a6158b614ea683b61f11d8ea40f5efe4debce894e990566703d3",
+      "size": 2175,
+      "normalized_sha256": "d351d64ed095928a057175c9da86adc166cb228e73bd313b6062892da736ee79"
+    },
+    "WpfApp1/Views/AddCategoryDialog.xaml.cs": {
+      "role": "index",
+      "sha256": "ddbc94deef3dcbdd17f85fdcfd0fb9f805b7a989eace72f708a869b4d041c95a",
+      "size": 1232,
+      "normalized_sha256": "d8bbf3ad515c5e0ef80a8f4299f7d89d23c50cdf6e3ed8c4645be108e848f0a7"
+    },
+    "WpfApp1/Views/AddItemsDialog.xaml": {
+      "role": "index",
+      "sha256": "8996591b9359b1a12b1ed5d941c81166553181cd93bf2c5b5ba42c4737540c2a",
+      "size": 2309,
+      "normalized_sha256": "8996591b9359b1a12b1ed5d941c81166553181cd93bf2c5b5ba42c4737540c2a"
+    },
+    "WpfApp1/Views/AddItemsDialog.xaml.cs": {
+      "role": "index",
+      "sha256": "eac034afe5a22f7ee4aaf8114da22584105fdfe9506a0dd3efa07a8a41209f1d",
+      "size": 2027,
+      "normalized_sha256": "eac034afe5a22f7ee4aaf8114da22584105fdfe9506a0dd3efa07a8a41209f1d"
+    },
+    "WpfApp1/Views/CategoryContentViewBase.cs": {
+      "role": "index",
+      "sha256": "8aae7200d130b3fb96d8891a6af082f44d98a11bc5e4da6f420e305056d1e540",
+      "size": 220,
+      "normalized_sha256": "1fcb51a9509e35344f7d397f1d29522d6a788c216b107a72028952ab089ab9e7"
+    },
+    "WpfApp1/Views/InputDialog.xaml": {
+      "role": "index",
+      "sha256": "6eef27d0b5ab3295455c08422e637eb7357c9c4e150871aba2adb7c11db657b0",
+      "size": 1697,
+      "normalized_sha256": "6eef27d0b5ab3295455c08422e637eb7357c9c4e150871aba2adb7c11db657b0"
+    },
+    "WpfApp1/Views/InputDialog.xaml.cs": {
+      "role": "index",
+      "sha256": "f0115d6601f87e5f9b3c1de61566321a73cbb86d792154bc591af5a00dbcffe3",
+      "size": 1187,
+      "normalized_sha256": "f0115d6601f87e5f9b3c1de61566321a73cbb86d792154bc591af5a00dbcffe3"
+    },
+    "WpfApp1/Views/ItemEditDialog.xaml": {
+      "role": "index",
+      "sha256": "a0c9859b1098c8f21e13584fa6bb5431301d8d9ac223f52db479d3c82d9c3fa6",
+      "size": 3396,
+      "normalized_sha256": "a0c9859b1098c8f21e13584fa6bb5431301d8d9ac223f52db479d3c82d9c3fa6"
+    },
+    "WpfApp1/Views/ItemEditDialog.xaml.cs": {
+      "role": "index",
+      "sha256": "3bb63e5c4c9cb47c3dad91e3512e5da06bb601e8c8e0a97228f582e95a6b49f6",
+      "size": 3276,
+      "normalized_sha256": "3bb63e5c4c9cb47c3dad91e3512e5da06bb601e8c8e0a97228f582e95a6b49f6"
+    },
+    "WpfApp1/Views/NoteCategoryView.xaml": {
+      "role": "index",
+      "sha256": "10efb7db32b177785ca0d796ee4efb171d40d0b72b6768628edbe703ed7c770e",
+      "size": 1063,
+      "normalized_sha256": "d3e3f4360176b04e1b89c4987699340e6ff7732857868edc49ec40e443174810"
+    },
+    "WpfApp1/Views/NoteCategoryView.xaml.cs": {
+      "role": "index",
+      "sha256": "e55522906a6dc334b48157beb10dd8659f8bcd98859790d26a7b2ba4269e137a",
+      "size": 176,
+      "normalized_sha256": "bfad86225b3068cdf850d5ead052b5cb414eb43dc6ed8008961e2fe4766c8b57"
+    },
+    "WpfApp1/Views/SettingsWindow.xaml": {
+      "role": "index",
+      "sha256": "1a2f5d4009fae82b104f0997250fbf4a76685db47d9c2bef3d435aca32764700",
+      "size": 4122,
+      "normalized_sha256": "1a2f5d4009fae82b104f0997250fbf4a76685db47d9c2bef3d435aca32764700"
+    },
+    "WpfApp1/Views/SettingsWindow.xaml.cs": {
+      "role": "index",
+      "sha256": "c4a1ca69fa195a89083cda1247c42d346d34d36848b4546f7e3afd42a2c1d540",
+      "size": 3169,
+      "normalized_sha256": "c4a1ca69fa195a89083cda1247c42d346d34d36848b4546f7e3afd42a2c1d540"
+    },
+    "WpfApp1/Views/ShortcutCategoryView.xaml": {
+      "role": "index",
+      "sha256": "1c4e43c8cdc72aa949445b8fa8df3c77fedf46658b8f07fa315cbdebc735495c",
+      "size": 4106,
+      "normalized_sha256": "1c4e43c8cdc72aa949445b8fa8df3c77fedf46658b8f07fa315cbdebc735495c"
+    },
+    "WpfApp1/Views/ShortcutCategoryView.xaml.cs": {
+      "role": "index",
+      "sha256": "737b3dbb29dbd598b611884862fa6d22050e94050d7ceb34bee6c39ab2fa0732",
+      "size": 8354,
+      "normalized_sha256": "737b3dbb29dbd598b611884862fa6d22050e94050d7ceb34bee6c39ab2fa0732"
+    },
+    "WpfApp1/WpfApp1.csproj": {
+      "role": "index",
+      "sha256": "f4524ec3763594d96df37b58cd4bcbee4f3c9ddd52a064d780d7878f8ed8fa06",
+      "size": 1391,
+      "normalized_sha256": "f4524ec3763594d96df37b58cd4bcbee4f3c9ddd52a064d780d7878f8ed8fa06"
+    },
+    "WpfApp1/WpfApp1.csproj.user": {
+      "role": "index",
+      "sha256": "c06a75b13f855a94d46616796e024c52b499f8f92cf00ccb571ddbc6ff574676",
+      "size": 168,
+      "normalized_sha256": "c65b2b1a71dcd26333d8dc209ffeb90a906ddd8bbab6d45dada8e3bc84c30226"
+    },
+    "WpfApp1/app.manifest": {
+      "role": "index",
+      "sha256": "8f0d823700d2380001dfebeff3407fc3eb0f0bc729d6cb12739b23a563b12748",
+      "size": 983,
+      "normalized_sha256": "8f0d823700d2380001dfebeff3407fc3eb0f0bc729d6cb12739b23a563b12748"
+    },
+    "aoci.code.txt": {
+      "role": "index",
+      "sha256": "07e4f898c82ee862dcd2667c980dfb8603ed1780986b7d34762c14a43df9150b",
+      "size": 26222,
+      "normalized_sha256": "07e4f898c82ee862dcd2667c980dfb8603ed1780986b7d34762c14a43df9150b"
+    },
+    "aoci.meta.txt": {
+      "role": "index",
+      "sha256": "4e847b2679814f2d38ff8f9c44b03e026619f84d724be83634539eb369fe0199",
+      "size": 2534,
+      "normalized_sha256": "4e847b2679814f2d38ff8f9c44b03e026619f84d724be83634539eb369fe0199"
+    },
+    "aoci.txt": {
+      "role": "index",
+      "sha256": "20a04ecec8de939d375fcea39186f3234cd6833f8b4504f13703cac3849f72ff",
+      "size": 1025,
+      "normalized_sha256": "20a04ecec8de939d375fcea39186f3234cd6833f8b4504f13703cac3849f72ff"
+    },
+    "global.json": {
+      "role": "index",
+      "sha256": "1842bec9c5e4fef90a70e025d7d5f731d2624f129c444e75381e140097c24490",
+      "size": 85,
+      "normalized_sha256": "16125cf123d24de94dfaaa2e471388e7090e685bdc81bae1d9fac589b2b90de1"
+    }
+  },
+  "managed_scope": {
+    "version": "managed-scope-baseline/v1",
+    "policy_identity": "e0f548d87fe5462c412a1c54409871a60ddf2ae5c30609258ff8739fdfcc8e76",
+    "observe_change_policy": "review_required",
+    "budget_policy_identity": "15e9b37a6c57e9bf03c9df3d0d049eb5b9a7f5540f9d34960408114e2538a32d",
+    "budget_policy": {
+      "version": "cognition-budget-policy/v1",
+      "mode": "enforce",
+      "whole_index": {
+        "target_tokens": 200000,
+        "warning_tokens": 300000,
+        "max_tokens": 400000
+      },
+      "r": [
+        {
+          "min_c": 1,
+          "max_c": 4,
+          "target_tokens": 25,
+          "max_tokens": 50
+        },
+        {
+          "min_c": 5,
+          "max_c": 7,
+          "target_tokens": 45,
+          "max_tokens": 90
+        },
+        {
+          "min_c": 8,
+          "max_c": 8,
+          "target_tokens": 70,
+          "max_tokens": 140
+        },
+        {
+          "min_c": 9,
+          "max_c": 9,
+          "target_tokens": 90,
+          "max_tokens": 180
+        }
+      ],
+      "s": [
+        {
+          "min_c": 1,
+          "max_c": 4,
+          "target_tokens": 20,
+          "max_tokens": 40
+        },
+        {
+          "min_c": 5,
+          "max_c": 7,
+          "target_tokens": 40,
+          "max_tokens": 80
+        },
+        {
+          "min_c": 8,
+          "max_c": 8,
+          "target_tokens": 70,
+          "max_tokens": 140
+        },
+        {
+          "min_c": 9,
+          "max_c": 9,
+          "target_tokens": 100,
+          "max_tokens": 200
+        }
+      ]
+    },
+    "apply_authorization_mode": "auto"
+  }
+}

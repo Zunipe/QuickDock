@@ -1,0 +1,7 @@
+#AOCI-ROOT-MANIFEST: 1
+#Format-Version: cognition-volumes/v1
+#Locale: en-US
+#Project: QuickDock is a .NET 10 WPF tray launcher that docks to a screen edge and groups files, folders, apps and notes into categories persisted in %AppData%\QuickDock\data.json.
+#Global-Invariants: WPF UI state is single-threaded: anything raised from the low-level mouse hook or the tray NotifyIcon must marshal to the WPF dispatcher. data.json is the persisted schema (camelCase properties, string enums); legacy snapEdge values top and bottom are rewritten to right on load. Every view resolves brushes and styles from Themes/ModernTheme.xaml, so a missing key fails at load. Snap and collapose math converts between device-independent and physical pixels using the monitor DPI. The process runs asInvoker; only the autostart registry change relaunches elevated.
+#Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
+#Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
